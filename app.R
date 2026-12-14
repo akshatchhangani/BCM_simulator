@@ -144,6 +144,10 @@ CSS <- "
   .bslib-value-box .value-box-value { font-size: 1.7rem; font-weight: 700; }
   .bslib-value-box p { font-size: .78rem; margin: 0; opacity: .9; }
   .note { font-size: .78rem; color: #6B7A90; }
+  .calc-bar { max-width: 520px; margin: .5rem auto 2rem; text-align: center; }
+  .calc-bar .btn { padding: .8rem; font-size: 1.15rem; }
+  .lv-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin-bottom: 1rem; }
+  @media (max-width: 767.98px) { .lv-strip { grid-template-columns: repeat(2, 1fr); } }
   .warn { color: #B42318; font-weight: 600; } .ok { color: #2E7D32; font-weight: 600; }
   .verdict-box { border-left: 5px solid #2E7D32; background: #F3FAF4; padding: .8rem 1rem; border-radius: .5rem; }
   .verdict-box.bad { border-left-color: #B42318; background: #FDF3F2; }
@@ -159,7 +163,9 @@ CSS <- "
     .navbar-nav { flex-direction: row !important; flex-wrap: wrap; gap: .15rem .9rem; padding: .25rem 0 .4rem; }
     .navbar-nav .nav-link { padding: .35rem 0 !important; font-size: .9rem; }
     .navbar-nav .dropdown-menu { position: absolute !important; z-index: 2000; }
-    .bslib-value-box .value-box-value { font-size: 1.35rem; }
+    .bslib-value-box .value-box-value { font-size: 1.2rem; }
+    .bslib-value-box { min-height: 0 !important; }
+    .bslib-value-box .value-box-area { padding: .6rem .8rem !important; }
   }
 "
 
@@ -167,52 +173,59 @@ two <- function(...) layout_columns(col_widths = c(6, 6), gap = "0.5rem", ...)
 three <- function(...) layout_columns(col_widths = c(4, 4, 4), gap = "0.5rem", ...)
 crd <- function(title, ..., sub = NULL) card(card_header(title, if (!is.null(sub)) span(class = "sub", sub)), card_body(fillable = FALSE, ...))
 
-side <- sidebar(
-  width = 340, open = "desktop",
-  div(class = "d-grid gap-2",
-      actionButton("use_data", "Use mock data for assumptions", class = "btn-success"),
-      actionButton("reset", "Reset to slide defaults", class = "btn-outline-primary")),
-  uiOutput("data_status"),
-  accordion(
-    id = "acc", open = c("Workforce"), multiple = TRUE,
-    accordion_panel("Data file",
-      fileInput("datafile", NULL, accept = ".xlsx", buttonLabel = "Upload", placeholder = "BCM_PowerBI_Upload.xlsx"),
-      div(class = "note", "Optional: the app reads the file next to app.R automatically.")),
-    accordion_panel("Workforce",
-      numericInput("hc", "BCM headcount", DEF$hc, min = 1),
-      two(numericInput("b3_hc", "B3 headcount", DEF$b3_hc, min = 0), numericInput("b3_att", "B3 attrition %", DEF$b3_att, min = 0, max = 100)),
-      two(numericInput("b4_hc", "B4 headcount", DEF$b4_hc, min = 0), numericInput("b4_att", "B4 attrition %", DEF$b4_att, min = 0, max = 100)),
-      two(numericInput("overall_att", "BU attrition %", DEF$overall_att, min = 0, max = 100), numericInput("reg_share", "Regretted share %", DEF$reg_share, min = 0, max = 100)),
-      sliderInput("target_rate", "Target regretted rate, B3+B4 (%)", 0, 15, DEF$target_rate, step = 0.1)),
-    accordion_panel("Pay assumptions (Rs lakh)",
-      three(numericInput("avg_sal", "BU avg", DEF$avg_sal, min = 0), numericInput("b3b4_sal", "B3/B4 avg", DEF$b3b4_sal, min = 0), numericInput("bench_sal", "Bench avg", DEF$bench_sal, min = 0)),
-      two(numericInput("mult_low", "Replacement x salary (low)", DEF$mult_low, min = 0, step = 0.1), numericInput("mult_high", "Replacement x salary (high)", DEF$mult_high, min = 0, step = 0.1))),
-    accordion_panel("2% correction budget",
+lever_card <- function(title, ...) card(card_header(title), card_body(fillable = FALSE, ...))
+
+levers_page <- nav_panel("Levers",
+  div(class = "note mb-2", "Set the levers below and press Calculate at the bottom of the page. The strip then shows the headline result, and the Summary tab (last) has the full picture. Group-level only - no individual is scored."),
+  uiOutput("lv_strip"),
+  layout_columns(col_widths = c(4, 4, 4),
+    lever_card("Start here",
+      div(class = "d-grid gap-2",
+          actionButton("use_data", "Use mock data for assumptions", class = "btn-success"),
+          actionButton("reset", "Reset to slide defaults", class = "btn-outline-primary"),
+          actionButton("go_summary", "See the summary \u2192", class = "btn-primary")),
+      div(class = "mt-2", uiOutput("data_status")),
+      fileInput("datafile", "Upload a data file (optional)", accept = ".xlsx", buttonLabel = "Upload", placeholder = "BCM_PowerBI_Upload.xlsx")),
+    lever_card("2% correction budget",
       sliderInput("budget_pct", "Budget (% of salary cost)", 0, 5, DEF$budget_pct, step = 0.1),
       sliderInput("ret_share", "Retention share (%) - rest to equity", 0, 100, DEF$ret_share, step = 5),
       numericInput("recipients", "People receiving retention corrections", DEF$recipients, min = 1)),
-    accordion_panel("Bench",
-      three(numericInput("bench_pct", "Bench %", DEF$bench_pct, min = 0, max = 100), numericInput("cost_cut", "Cost cut %", DEF$cost_cut, min = 0, max = 100), numericInput("legacy_share", "Legacy %", DEF$legacy_share, min = 0, max = 100)),
-      three(numericInput("placed", "Placed", DEF$placed, min = 0), numericInput("reskilled", "Reskilled", DEF$reskilled, min = 0), numericInput("redeployed", "Redeployed", DEF$redeployed, min = 0))),
-    accordion_panel("Optional extra costs",
-      two(numericInput("reskill_cost", "Reskilling / person (Rs L)", DEF$reskill_cost, min = 0, step = 0.1), numericInput("other_cost", "Other costs (Rs cr)", DEF$other_cost, min = 0, step = 0.5)),
-      div(class = "note", "Keep at 0 to match the slide; add values for a stricter CFO view."))
-  )
+    lever_card("Retention target",
+      sliderInput("target_rate", "Target regretted rate, B3+B4 (%)", 0, 15, DEF$target_rate, step = 0.1),
+      two(numericInput("mult_low", "Replacement x salary (low)", DEF$mult_low, min = 0, step = 0.1),
+          numericInput("mult_high", "Replacement x salary (high)", DEF$mult_high, min = 0, step = 0.1)))
+  ),
+  layout_columns(col_widths = c(4, 4, 4),
+    lever_card("Bench levers",
+      three(numericInput("placed", "Placed faster", DEF$placed, min = 0),
+            numericInput("reskilled", "Reskilled", DEF$reskilled, min = 0),
+            numericInput("redeployed", "Redeployed", DEF$redeployed, min = 0)),
+      three(numericInput("bench_pct", "Bench %", DEF$bench_pct, min = 0, max = 100),
+            numericInput("cost_cut", "Cost cut %", DEF$cost_cut, min = 0, max = 100),
+            numericInput("legacy_share", "Legacy %", DEF$legacy_share, min = 0, max = 100))),
+    lever_card("Pay assumptions (Rs lakh / year)",
+      three(numericInput("avg_sal", "BU avg", DEF$avg_sal, min = 0),
+            numericInput("b3b4_sal", "B3/B4 avg", DEF$b3b4_sal, min = 0),
+            numericInput("bench_sal", "Bench avg", DEF$bench_sal, min = 0)),
+      div(class = "note", "Optional extra costs (keep 0 to match the slide):"),
+      two(numericInput("reskill_cost", "Reskilling / person (Rs L)", DEF$reskill_cost, min = 0, step = 0.1),
+          numericInput("other_cost", "Other costs (Rs cr)", DEF$other_cost, min = 0, step = 0.5))),
+    lever_card("Workforce (from the case)",
+      numericInput("hc", "BCM headcount", DEF$hc, min = 1),
+      two(numericInput("b3_hc", "B3 headcount", DEF$b3_hc, min = 0), numericInput("b3_att", "B3 attrition %", DEF$b3_att, min = 0, max = 100)),
+      two(numericInput("b4_hc", "B4 headcount", DEF$b4_hc, min = 0), numericInput("b4_att", "B4 attrition %", DEF$b4_att, min = 0, max = 100)),
+      two(numericInput("overall_att", "BU attrition %", DEF$overall_att, min = 0, max = 100), numericInput("reg_share", "Regretted share %", DEF$reg_share, min = 0, max = 100)))
+  ),
+  div(class = "calc-bar",
+      actionButton("calculate", "Calculate", class = "btn-warning btn-lg fw-bold w-100"),
+      uiOutput("calc_status"))
 )
 
 ui <- page_navbar(
   title = span("NovaServe BCM", span(class = "brand-sub", "People Strategy Simulator")),
-  theme = THEME, sidebar = side, fillable = FALSE, bg = "#1F3864",
+  id = "nav", theme = THEME, fillable = FALSE, bg = "#1F3864",
   header = tags$head(tags$style(HTML(CSS))),
-  nav_panel("Summary",
-    div(class = "note mb-2", "Illustrative planning model. Change any assumption in the side panel; every figure recalculates exactly. Group-level only - no individual is scored."),
-    three(uiOutput("t_cost"), uiOutput("t_s1"), uiOutput("t_s2")),
-    two(uiOutput("t_net"), uiOutput("t_roi")),
-    uiOutput("verdict"),
-    layout_columns(col_widths = c(5, 7),
-      crd("Correction size", tableOutput("conc"), sub = "concentrated vs spread"),
-      crd("Three success measures", tableOutput("measures")))
-  ),
+  levers_page,
   nav_menu("Plan detail",
     nav_panel("Calculation steps", crd("Every step, its formula and its exact result", tableOutput("steps"))),
     nav_panel("Bench path",
@@ -280,12 +293,34 @@ ui <- page_navbar(
         tags$li("Base-pay corrections recur every year; so does the avoided replacement cost for every year people stay."),
         tags$li("Mock-data insights and exit comments are synthetic and illustrative.")))
   ),
+  nav_panel("Summary",
+    div(class = "note mb-2", "Illustrative planning model. Results reflect the levers as of your last Calculate. Group-level only - no individual is scored."),
+    three(uiOutput("t_cost"), uiOutput("t_s1"), uiOutput("t_s2")),
+    two(uiOutput("t_net"), uiOutput("t_roi")),
+    uiOutput("verdict"),
+    layout_columns(col_widths = c(5, 7),
+      crd("Correction size", tableOutput("conc"), sub = "concentrated vs spread"),
+      crd("Three success measures", tableOutput("measures")))
+  ),
   nav_spacer(),
   nav_item(span(class = "mock-pill", "Illustrative model"))
 )
 
 # -------------------------------- SERVER --------------------------------
 server <- function(input, output, session) {
+
+  observeEvent(input$go_summary, nav_select("nav", "Summary"))
+
+  output$lv_strip <- renderUI({
+    x <- v()
+    div(class = "lv-strip",
+      tile("Budget", cr(x$budget_cr), paste0(pct(x$i$ret_share, 0), " retention / ", pct(100 - x$i$ret_share, 0), " equity"), "#b42318"),
+      tile("Exits avoided", num(x$avoided), paste0("B3+B4: ", num(x$reg_base), " -> ", num(x$reg_target), " a year"), "#1f3864"),
+      tile("Total saving", paste0(cr(x$save_low, 0), "-", sub("Rs ", "", cr(x$save_high, 0))), "retention + bench", "#2e7d32"),
+      tile("Net return", paste0(cr(x$net_low, 0), "-", sub("Rs ", "", cr(x$net_high, 0))),
+           if (is.na(x$roi_low)) "" else paste0(num(x$roi_low, 1), "x-", num(x$roi_high, 1), "x per rupee"),
+           if (x$net_low >= 0) "#1f3864" else "#b42318"))
+  })
   # ------------------------------- data -------------------------------
   dat <- reactive({
     if (!is.null(input$datafile)) return(try_load(input$datafile$datapath))
@@ -544,9 +579,22 @@ server <- function(input, output, session) {
     }
   })
 
+  # ---- results only update when Calculate is pressed ----
+  snap <- eventReactive(input$calculate, setNames(lapply(names(DEF), function(n) input[[n]]), names(DEF)))
+  dirty <- reactiveVal(FALSE)
+  observeEvent(lapply(names(DEF), function(n) input[[n]]), dirty(TRUE), ignoreInit = TRUE)
+  observeEvent(input$calculate, dirty(FALSE), priority = -1)
+  output$calc_status <- renderUI({
+    if (is.null(input$calculate) || input$calculate == 0) div(class = "note mt-1", "Results appear after you press Calculate.")
+    else if (dirty()) div(class = "warn mt-1", "Levers changed - press Calculate to update the results.")
+    else div(class = "ok mt-1", "Results are up to date.")
+  })
+
   v <- reactive({
-    g <- function(x) { y <- input[[x]]; if (is.null(y) || is.na(y)) 0 else y }
-    r <- list()
+    validate(need(!is.null(input$calculate) && input$calculate > 0, "Set the levers on the Levers tab, then press Calculate."))
+    sv <- snap()
+    g <- function(x) { y <- sv[[x]]; if (is.null(y) || is.na(y)) 0 else y }
+    r <- list(i = sv)
     # salary and budget
     r$salary_cr   <- g("hc") * g("avg_sal") / 100
     r$budget_cr   <- r$salary_cr * g("budget_pct") / 100
@@ -606,7 +654,7 @@ server <- function(input, output, session) {
       paste0(cr(x$s1_low), " - ", sub("Rs ", "", cr(x$s1_high))),
       paste0(num(x$avoided, 1), " fewer exits x ", lk(x$repl_low), "-", sub("Rs ", "", lk(x$repl_high))), "#2e7d32") })
   output$t_s2 <- renderUI({ x <- v(); tile("Saving 2: bench cost reduced", cr(x$s2),
-      paste0(num(x$levers), " fewer on bench x ", lk(input$bench_sal)), "#2e7d32") })
+      paste0(num(x$levers), " fewer on bench x ", lk(x$i$bench_sal)), "#2e7d32") })
   output$t_net <- renderUI({ x <- v(); col <- if (x$net_low >= 0) "#1f3864" else "#b42318"
       tile("Net annual return", paste0(cr(x$net_low), " - ", sub("Rs ", "", cr(x$net_high))),
            "total savings minus all costs", col) })
@@ -633,8 +681,8 @@ server <- function(input, output, session) {
     x <- v()
     data.frame(
       `Approach` = c("Concentrated", "Spread across everyone"),
-      `People` = c(num(input$recipients), num(input$hc)),
-      `Per person` = c(lk(x$per_person_L, 2), lk(x$ret_cr * 100 / max(1, input$hc), 2)),
+      `People` = c(num(x$i$recipients), num(x$i$hc)),
+      `Per person` = c(lk(x$per_person_L, 2), lk(x$ret_cr * 100 / max(1, x$i$hc), 2)),
       `Raise` = c(pct(x$per_person_pct), pct(x$spread_pct, 2)),
       check.names = FALSE)
   }, striped = TRUE, bordered = TRUE)
@@ -644,14 +692,14 @@ server <- function(input, output, session) {
     data.frame(
       Measure = c("1. Regretted attrition rate, B3+B4", "2. Manager effectiveness", "3. Bench (net cost)"),
       Baseline = c(paste0(pct(x$rate_base), " (", num(x$reg_base), " exits/yr)"), "49%",
-                   paste0(pct(input$bench_pct), " (", num(x$bench_n), " people, ", cr(x$bench_cost), ")")),
-      Target = c(paste0(pct(input$target_rate), " (", num(x$reg_target), " exits, ", num(x$avoided), " fewer)"), "65%+",
+                   paste0(pct(x$i$bench_pct), " (", num(x$bench_n), " people, ", cr(x$bench_cost), ")")),
+      Target = c(paste0(pct(x$i$target_rate), " (", num(x$reg_target), " exits, ", num(x$avoided), " fewer)"), "65%+",
                  paste0(pct(x$bench_after_pct), " (cost -", pct(x$cut_achieved, 0), ")")),
       check.names = FALSE)
   }, striped = TRUE, bordered = TRUE)
 
   output$steps <- renderTable({
-    x <- v(); i <- input
+    x <- v(); i <- x$i
     data.frame(
       Step = c("Total salary cost", "Correction budget", "Retention pool", "Equity pool",
                "B3 exits", "B4 exits", "B3+B4 exits", "Regretted exits (baseline)",
@@ -705,7 +753,7 @@ server <- function(input, output, session) {
   }, striped = TRUE, bordered = TRUE)
 
   output$bench_checks <- renderUI({
-    x <- v(); i <- input
+    x <- v(); i <- x$i
     chk <- function(ok, good, bad) if (ok) p(span(class = "ok", "OK: "), good) else p(span(class = "warn", "Check: "), bad)
     tagList(
       chk(x$levers >= x$target_off - 0.5,
@@ -723,7 +771,7 @@ server <- function(input, output, session) {
   })
 
   output$bench_tbl <- renderTable({
-    x <- v(); i <- input
+    x <- v(); i <- x$i
     data.frame(
       Item = c("Bench today", "Legacy-skill bench", "Non-legacy bench", "Placed faster", "Reskilled",
                "Redeployed", "Total off bench", "Bench after", "Cost cut achieved", "Residual vs CFO target"),
@@ -735,7 +783,7 @@ server <- function(input, output, session) {
   }, striped = TRUE, bordered = TRUE)
 
   output$bench_plot <- renderPlot({
-    x <- v(); i <- input
+    x <- v(); i <- x$i
     vals <- c(x$bench_n, -i$placed, -i$reskilled, -i$redeployed, x$bench_after)
     labs <- c("Bench today", "Placed", "Reskilled", "Redeployed", "Bench after")
     cols <- c("#1f3864", "#e36c09", "#2f5597", "#2e75b6", "#2e7d32")
@@ -748,7 +796,7 @@ server <- function(input, output, session) {
   })
 
   output$sens1 <- renderTable({
-    x <- v(); i <- input
+    x <- v(); i <- x$i
     exits <- c(40, 60, 80, 100, 120)
     mults <- c(1, 1.5, 2, 2.5)
     m <- sapply(mults, function(k) exits * i$b3b4_sal * k / 100 + x$s2 - x$cost_total)
@@ -758,7 +806,7 @@ server <- function(input, output, session) {
   }, striped = TRUE, bordered = TRUE)
 
   output$sens2 <- renderTable({
-    x <- v(); i <- input
+    x <- v(); i <- x$i
     splits <- c(50, 60, 70, 80)
     recips <- c(250, 500, 750, 1000)
     df <- data.frame(`Recipients` = recips, check.names = FALSE)
